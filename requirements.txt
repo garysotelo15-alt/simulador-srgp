@@ -1,0 +1,6 @@
+simpy>=4.1
+scipy>=1.11
+numpy>=1.26
+pandas>=2.1
+altair>=5.2
+streamlit>=1.36

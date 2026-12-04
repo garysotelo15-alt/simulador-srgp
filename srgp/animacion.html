@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<style>
+:root{--bg:#0b1120;--panel:#111a2e;--panel2:#0f172a;--line:#24314f;--ink:#e6ebf5;--ink2:#a9b4c9;--muted:#7383a3;
+--teal:#2dd4bf;--orange:#f59e0b;--blue:#3b82f6;--violet:#a78bfa;--green:#22c55e;--red:#ef4444;--pink:#f472b6;--cyan:#22d3ee;--slate:#64748b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.4 "Inter",system-ui,-apple-system,"Segoe UI",sans-serif}
+.top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+button,select{font:inherit;color:var(--ink);background:#18233d;border:1px solid var(--line);border-radius:7px;padding:6px 10px;cursor:pointer}
+button.on{background:var(--ink);color:#0b1120;border-color:var(--ink);font-weight:600}
+button.play{background:#16a34a;border-color:#16a34a;color:#fff;font-weight:600;min-width:86px}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+input[type=range]{flex:1 1 160px;accent-color:var(--teal)}
+.clock{font:600 18px/1 ui-monospace,Menlo,Consolas,monospace;background:#0b1120;border:1px solid var(--line);border-radius:7px;padding:6px 10px;color:var(--teal)}
+.sep{width:1px;height:24px;background:var(--line)}
+.chk{display:flex;gap:5px;align-items:center;color:var(--ink2);font-size:12px}
+.cards{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:8px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 10px;min-width:0}
+.card span{display:block;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.card b{font-size:17px;font-variant-numeric:tabular-nums}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:8px}
+.stage{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:6px;min-width:0}
+canvas#c{width:100%;height:auto;display:block;cursor:pointer}
+.side{display:flex;flex-direction:column;gap:8px;min-width:0}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0}
+.box h4{margin:0 0 6px;font-size:12.5px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.box h4 small{font-weight:500;color:var(--muted);font-size:10.5px;letter-spacing:.05em}
+.alist{display:flex;flex-direction:column;gap:6px;max-height:250px;overflow:auto}
+.al{border:1px solid var(--line);border-left:3px solid var(--cyan);border-radius:7px;padding:6px 8px;background:#0f1a30}
+.al.ok{border-left-color:var(--green)} .al.no{border-left-color:var(--slate)} .al.false{border-left-color:var(--orange)} .al.late{border-left-color:var(--red)}
+.al b{font-size:12.5px} .al div{color:var(--ink2);font-size:11.5px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:12px}
+.kv dt{color:var(--muted)} .kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.note{color:var(--muted);font-size:11.5px}
+canvas#spark{width:100%;height:90px;display:block;margin-top:8px;background:#0b1120;border-radius:6px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;margin-top:6px;color:var(--ink2);font-size:11.5px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+@media (max-width:900px){.main{grid-template-columns:1fr}.cards{grid-template-columns:repeat(3,1fr)}}
+</style></head><body>
+<div class="top">
+  <button class="play" id="play">Reproducir</button>
+  <button id="back">−1 min</button><button id="fwd">+1 min</button>
+  <select id="speed" aria-label="Velocidad"><option value="10">10×</option><option value="30">30×</option><option value="60" selected>60×</option><option value="120">120×</option><option value="300">300×</option></select>
+  <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Momento del turno">
+  <span class="clock" id="clock">12:00</span>
+  <span class="sep"></span>
+  <button id="sysS" class="on">Con SRGP</button><button id="sysA">Línea base reactiva</button>
+  <span class="sep"></span>
+  <label class="chk"><input type="checkbox" id="optCones" checked> Conos CCTV</label>
+  <label class="chk"><input type="checkbox" id="optLabels" checked> Etiquetas</label>
+</div>
+<div class="cards">
+  <div class="card"><span>Mesas ocupadas</span><b id="kOcc">–</b></div>
+  <div class="card"><span>Cola ingreso / se fueron</span><b id="kQ">–</b></div>
+  <div class="card"><span>Mesas cerradas</span><b id="kDone">–</b></div>
+  <div class="card"><span>Ventas acumuladas</span><b id="kSales">–</b></div>
+  <div class="card"><span>Conversión postres</span><b id="kConv">–</b></div>
+  <div class="card"><span>Contacto ≤ 5 min</span><b id="kWin">–</b></div>
+</div>
+<div class="main">
+  <div class="stage"><canvas id="c" width="1500" height="930"></canvas>
+    <div class="legend">
+      <span><i style="background:#334155"></i>Libre</span><span><i style="background:var(--violet)"></i>Pidiendo / cocina</span>
+      <span><i style="background:var(--blue)"></i>Comiendo</span><span><i style="background:var(--orange)"></i>Terminó, espera al mozo</span>
+      <span><i style="background:var(--red)"></i>Espera &gt; 5 min</span><span><i style="background:var(--cyan)"></i>Alerta SRGP enviada</span>
+      <span><i style="background:var(--green)"></i>Aceptó postre</span><span><i style="background:#e2e8f0"></i>Sobremesa</span>
+      <span><i style="background:var(--pink)"></i>Cuenta</span><span><i style="background:#78716c"></i>Limpieza</span>
+    </div>
+  </div>
+  <div class="side">
+    <div class="box"><h4>App del mozo <small id="appMode">SRGP</small></h4>
+      <select id="selMozo" style="width:100%;margin-bottom:8px" aria-label="Mozo"></select>
+      <div class="alist" id="alerts"></div></div>
+    <div class="box"><h4>Inspector de mesa <small id="insMesa">clic en una mesa</small></h4>
+      <dl class="kv" id="ins"></dl><canvas id="spark" width="560" height="180"></canvas>
+      <div class="note" id="insNote">Línea blanca: consumo real · azul: filtro de Kalman · puntos: lecturas de la cámara.</div></div>
+  </div>
+</div>
+<script>
+const D = __DATA__;
+const $ = (s) => document.querySelector(s);
+const cv = $("#c"), g = cv.getContext("2d"), W = 1500, H = 930;
+const COL = {libre:"#334155", pide:"#a78bfa", come:"#3b82f6", fin:"#f59e0b", tarde:"#ef4444", alerta:"#22d3ee", postre:"#22c55e", sobre:"#e2e8f0", cuenta:"#f472b6", limpia:"#78716c"};
+const T0 = D.inicio_min * 60;
+let sys = "SRGP", t = Math.round(D.duracion * 0.55), playing = false, last = 0, sel = -1;
+
+/* ---------- geometría ---------- */
+const ZS = {x:12, y:172, w:1060, h:748}, ZT = {x:1086, y:172, w:402, h:748};
+const pos = [];
+for (let i = 0; i < D.mesas_salon; i++) { const c = i % 10, r = Math.floor(i / 10); pos.push([ZS.x + 58 + c * 100, ZS.y + 92 + r * 138]); }
+for (let i = 0; i < D.mesas_terraza; i++) { const c = i % 4, r = Math.floor(i / 4); pos.push([ZT.x + 62 + c * 94, ZT.y + 92 + r * 138]); }
+const NM = pos.length;
+const home = []; for (let w = 0; w < D.n_mozos; w++) { const ms = D.secciones.map((s, i) => s === w ? i : -1).filter((i) => i >= 0);
+  const cx = ms.reduce((a, i) => a + pos[i][0], 0) / ms.length, cy = ms.reduce((a, i) => a + pos[i][1], 0) / ms.length; home.push([cx, cy + 62]); }
+
+/* ---------- índices por sistema ---------- */
+function prep(S) {
+  const byMesa = Array.from({length: NM}, () => []); S.grupos.forEach((x) => { if (x.mesa >= 0) byMesa[x.mesa].push(x); });
+  const byMozo = Array.from({length: D.n_mozos}, () => []); S.mozos.forEach((k) => byMozo[k[0]].push(k)); byMozo.forEach((a) => a.sort((p, q) => p[1] - q[1]));
+  return {S, byMesa, byMozo, end: Math.max(...S.grupos.map((x) => x.limpio > 0 ? x.limpio : x.salida))};
+}
+const P = {SRGP: prep(D.sistemas.SRGP), Actual: prep(D.sistemas.Actual)};
+const TMAX = Math.max(P.SRGP.end, P.Actual.end) + 60;
+
+function estado(x, t) {
+  if (t < x.sentado || t >= x.limpio) return null;
+  if (t >= x.salida) return {k: "limpia", lab: "Limpieza", col: COL.limpia};
+  if (t < x.pedido) return {k: "pide", lab: "Pidiendo", col: COL.pide};
+  if (t < x.servido) return {k: "pide", lab: "Cocina", col: COL.pide};
+  if (t < x.fin) { const c = curva(x, t, "real"); return {k: "come", lab: "Comiendo", col: COL.come, cons: c}; }
+  const cont = x.contacto > 0 ? x.contacto : Infinity;
+  if (t < cont && t < Math.max(x.fin, cont)) {
+    const m = (t - x.fin) / 60; const al = x.alerta > 0 && t >= x.alerta;
+    if (x.cuenta > 0 && t >= x.cuenta) return {k: "cuenta", lab: "Pide la cuenta", col: COL.cuenta, esp: m, al};
+    return {k: "fin", lab: al ? "Alerta enviada" : "Terminó", col: m > 5 ? COL.tarde : COL.fin, esp: m, al};
+  }
+  if (x.acepta) { if (x.cuenta > 0 && t >= x.cuenta && x.cuenta > cont) return {k: "cuenta", lab: "Cuenta", col: COL.cuenta}; return {k: "postre", lab: "Postre", col: COL.postre}; }
+  if (x.via === "cuenta") return {k: "cuenta", lab: "Cobro", col: COL.cuenta};
+  if (x.cuenta > 0 && t >= x.cuenta) return {k: "cuenta", lab: "Cuenta", col: COL.cuenta};
+  return {k: "sobre", lab: "Sobremesa", col: COL.sobre};
+}
+function curva(x, t, k) { const c = D.curvas[x.id]; if (!c) return 0; const i = Math.min(c[k].length - 1, Math.max(0, Math.floor((t - x.servido) / D.paso_curva))); return c[k][i]; }
+
+/* ---------- dibujo ---------- */
+function rr(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function zone(x, y, w, h, title, col) { g.fillStyle = "#0f1a30"; rr(x, y, w, h, 12); g.fill(); g.strokeStyle = col; g.lineWidth = 1.5; g.stroke();
+  g.fillStyle = col; g.font = "600 13px Inter, system-ui, sans-serif"; g.textAlign = "left"; g.textBaseline = "alphabetic"; g.fillText(title, x + 12, y + 20); }
+function person(x, y, col, s = 1) { g.fillStyle = col; g.beginPath(); g.arc(x, y - 7 * s, 5 * s, 0, 7); g.fill(); rr(x - 6 * s, y - 1 * s, 12 * s, 11 * s, 4 * s); g.fill(); }
+function chip(x, y, txt, col) { g.font = "600 11px Inter, system-ui, sans-serif"; const w = g.measureText(txt).width + 12; g.fillStyle = col; rr(x - w / 2, y - 9, w, 17, 8); g.fill();
+  g.fillStyle = "#0b1120"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(txt, x, y); }
+
+function draw() {
+  const PS = P[sys], S = PS.S;
+  g.clearRect(0, 0, W, H); g.fillStyle = "#0b1120"; g.fillRect(0, 0, W, H);
+  // zonas superiores
+  zone(12, 10, 300, 150, "INGRESO · ANFITRIONAS", "#93c5fd");
+  zone(324, 10, 520, 150, "COCINA · HORNO Y PARRILLA", "#fb923c");
+  zone(856, 10, 300, 150, "BARRA · POSTRES Y CAFÉ", "#2dd4bf");
+  zone(1168, 10, 320, 150, "LIMPIEZA Y MONTAJE", "#cbd5e1");
+  const cola = S.grupos.filter((x) => x.llegada <= t && (x.se_fue ? x.salida > t : x.sentado > t));
+  const fueron = S.grupos.filter((x) => x.se_fue && x.salida <= t).length;
+  for (let a = 0; a < D.anfitrionas; a++) person(52 + a * 40, 82, "#93c5fd", 1.2);
+  g.fillStyle = "#a9b4c9"; g.font = "12px Inter, system-ui"; g.textAlign = "left";
+  g.fillText("Cola: " + cola.length + " grupos · se fueron: " + fueron, 30, 140);
+  cola.slice(0, 14).forEach((x, i) => person(130 + (i % 7) * 24, 70 + Math.floor(i / 7) * 32, "#cbd5e1", 0.8));
+  // horno y parrilla
+  g.fillStyle = "#f97316"; g.beginPath(); g.arc(390, 92, 30, 0, 7); g.fill(); g.fillStyle = "#fde68a"; g.beginPath(); g.arc(390, 92, 15, 0, 7); g.fill();
+  g.fillStyle = "#a9b4c9"; g.textAlign = "center"; g.fillText("Horno", 390, 146);
+  g.strokeStyle = "#fb923c"; g.lineWidth = 2; rr(460, 64, 150, 56, 6); g.stroke(); for (let k = 0; k < 6; k++) { g.beginPath(); g.moveTo(470 + k * 24, 70); g.lineTo(470 + k * 24, 114); g.stroke(); }
+  g.fillText("Parrilla / pase", 535, 146);
+  const enCocina = (S.cocina || []).filter((c) => c[0] <= t && t < c[1]).length;
+  for (let k = 0; k < D.cocina; k++) person(640 + (k % 6) * 30, 66 + Math.floor(k / 6) * 40, "#fdba74", 0.9);
+  g.textAlign = "left"; g.fillStyle = "#a9b4c9"; g.fillText("Comandas en preparación: " + enCocina, 632, 146);
+  // barra
+  rr(880, 52, 250, 30, 6); g.fillStyle = "#134e4a"; g.fill(); g.fillStyle = "#99f6e4"; g.textAlign = "center"; g.fillText("Vitrina de postres · S/ 12.90", 1005, 71);
+  for (let k = 0; k < D.bartenders; k++) person(940 + k * 60, 118, "#2dd4bf", 1);
+  const enBarra = (S.barra || []).filter((c) => c[0] <= t && t < c[1]).length;
+  g.fillStyle = "#a9b4c9"; g.fillText("Postres en preparación: " + enBarra, 1005, 148);
+  const limp = (S.limpieza || []).filter((c) => c[0] <= t && t < c[1]);
+  for (let k = 0; k < 2; k++) person(1220 + k * 44, 92, "#cbd5e1", 1);
+  g.textAlign = "left"; g.fillText("Mesas en limpieza: " + limp.length, 1200, 140);
+
+  // salón y terraza
+  zone(ZS.x, ZS.y, ZS.w, ZS.h, "SALÓN PRINCIPAL · 50 MESAS", "#38bdf8");
+  zone(ZT.x, ZT.y, ZT.w, ZT.h, "TERRAZA · 20 MESAS", "#38bdf8");
+  g.font = "600 12px Inter, system-ui"; g.textAlign = "right"; g.fillStyle = sys === "SRGP" ? "#86efac" : "#94a3b8";
+  g.fillText(sys === "SRGP" ? "CCTV + filtro de Kalman: activo" : "CCTV sin análisis · modo reactivo", ZS.x + ZS.w - 16, ZS.y + 20);
+  g.fillStyle = sys === "SRGP" ? "#22c55e" : "#64748b"; g.beginPath(); g.arc(ZS.x + ZS.w - 16 - g.measureText(sys === "SRGP" ? "CCTV + filtro de Kalman: activo" : "CCTV sin análisis · modo reactivo").width - 10, ZS.y + 16, 5, 0, 7); g.fill();
+  const cams = [[ZS.x + 16, ZS.y + 30, 0.6], [ZS.x + ZS.w - 16, ZS.y + 30, 2.55], [ZS.x + 16, ZS.y + ZS.h - 14, -0.6], [ZS.x + ZS.w - 16, ZS.y + ZS.h - 14, -2.55], [ZT.x + ZT.w / 2, ZT.y + 30, 1.57], [ZT.x + ZT.w / 2, ZT.y + ZT.h - 14, -1.57]];
+  cams.forEach(([x, y, a], i) => { if ($("#optCones").checked && sys === "SRGP") { g.fillStyle = "rgba(56,189,248,0.07)"; g.beginPath(); g.moveTo(x, y); g.arc(x, y, i < 4 ? 520 : 420, a - 0.5, a + 0.5); g.closePath(); g.fill(); }
+    g.fillStyle = "#38bdf8"; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); g.fillStyle = "#7dd3fc"; g.font = "10px Inter, system-ui"; g.textAlign = "center"; g.fillText("CAM-" + (i + 1), x, y + (y < 400 ? 18 : -10)); });
+  // secciones de mozo (borde tenue)
+  for (let i = 0; i < NM; i++) {
+    const [x, y] = pos[i]; const grp = PS.byMesa[i].find((q) => t >= q.sentado && t < q.limpio); const st = grp ? estado(grp, t) : null;
+    const col = st ? st.col : COL.libre; const n = grp ? Math.min(grp.personas, 6) : 0;
+    // sillas
+    const seats = [[-30, -18], [30, -18], [-30, 18], [30, 18], [0, -38], [0, 38]];
+    seats.forEach(([dx, dy], k) => { g.fillStyle = k < n ? "#e2e8f0" : "#1e293b"; g.beginPath(); g.arc(x + dx, y + dy, 7, 0, 7); g.fill(); });
+    g.fillStyle = "#1b2740"; rr(x - 22, y - 26, 44, 52, 8); g.fill(); g.lineWidth = 2.5; g.strokeStyle = col; g.stroke();
+    if (st && st.al) { g.lineWidth = 2; g.strokeStyle = COL.alerta; const pr = 4 + 3 * Math.sin(performance.now() / 180); rr(x - 26 - pr, y - 30 - pr, 52 + 2 * pr, 60 + 2 * pr, 12); g.stroke(); }
+    if (i === sel) { g.lineWidth = 2; g.strokeStyle = "#fff"; g.setLineDash([4, 3]); rr(x - 44, y - 50, 88, 100, 10); g.stroke(); g.setLineDash([]); }
+    g.fillStyle = "#e6ebf5"; g.font = "600 11px Inter, system-ui"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText((i < D.mesas_salon ? "M" : "T") + (i < D.mesas_salon ? i + 1 : i - D.mesas_salon + 1), x, y - 6);
+    if (st && st.k === "come") { g.fillStyle = "#0b1120"; g.fillRect(x - 16, y + 8, 32, 6); g.fillStyle = COL.come; g.fillRect(x - 16, y + 8, 32 * Math.min(1, st.cons), 6); }
+    if (st && (st.k === "fin" || st.k === "cuenta") && st.esp != null) { g.fillStyle = st.esp > 5 ? COL.tarde : COL.fin; g.font = "600 11px Inter"; g.fillText(st.esp.toFixed(0) + "'", x, y + 11); }
+    if (st && $("#optLabels").checked) chip(x, y - 52, st.lab, st.col);
+  }
+  // mozos
+  for (let w = 0; w < D.n_mozos; w++) {
+    const L = PS.byMozo[w]; let k = null, prev = null;
+    for (let j = 0; j < L.length; j++) { if (L[j][1] <= t) { if (t < L[j][2]) { k = L[j]; prev = L[j - 1]; break; } } else break; }
+    let [x, y] = home[w]; let tipo = "libre";
+    if (k && k[3] >= 0) { const [tx, ty] = pos[k[3]]; const from = prev && prev[3] >= 0 ? [pos[prev[3]][0], pos[prev[3]][1] + 46] : home[w];
+      const f = Math.min(1, (t - k[1]) / 20); x = from[0] + (tx - from[0]) * f; y = from[1] + (ty + 46 - from[1]) * f; tipo = k[4]; }
+    const c = tipo === "ronda" ? "#94a3b8" : tipo === "alerta" ? COL.alerta : tipo === "visita en falso" ? COL.fin : tipo === "oferta" ? "#4ade80" : "#f8fafc";
+    g.fillStyle = "#0b1120"; g.beginPath(); g.arc(x, y, 13, 0, 7); g.fill(); g.fillStyle = c; g.beginPath(); g.arc(x, y, 11, 0, 7); g.fill();
+    g.fillStyle = "#0b1120"; g.font = "700 11px Inter, system-ui"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(w + 1, x, y + 0.5);
+  }
+}
+
+/* ---------- panel lateral ---------- */
+function mmss(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+function hhmm(s) { const m = Math.floor((T0 + s) / 60); return String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); }
+function mesaName(i) { return i < D.mesas_salon ? "Mesa M" + (i + 1) : "Terraza T" + (i - D.mesas_salon + 1); }
+function panel() {
+  const PS = P[sys], S = PS.S; const mz = +$("#selMozo").value;
+  $("#appMode").textContent = sys === "SRGP" ? "SRGP ACTIVO" : "SIN ALERTAS";
+  const L = $("#alerts");
+  if (sys !== "SRGP") { L.innerHTML = '<div class="al no"><b>Modo reactivo</b><div>El mozo no recibe alertas: vigila su sección en rondas y atiende cuando nota la mesa o cuando el cliente pide la cuenta.</div></div>'; }
+  else {
+    const it = S.grupos.filter((x) => x.alerta > 0 && x.alerta <= t && t - x.alerta < 900 && (mz < 0 || x.mozo === mz)).sort((a, b) => b.alerta - a.alerta).slice(0, 12);
+    const falsas = S.mozos.filter((k) => k[4] === "visita en falso" && k[1] <= t && t - k[1] < 600 && (mz < 0 || k[0] === mz));
+    let h = "";
+    falsas.forEach((k) => h += `<div class="al false"><b>${mesaName(k[3])} · alerta prematura</b><div>Mozo ${k[0] + 1} fue a las ${hhmm(k[1])}; la mesa aún comía.</div></div>`);
+    it.forEach((x) => { const fin = x.fin, venc = fin + 300, at = x.contacto > 0 && x.contacto <= t && x.via === "alerta";
+      const cls = at ? (x.acepta ? "ok" : "no") : (t > venc ? "late" : "");
+      const est = at ? (x.acepta ? "Atendido · aceptó postre" : "Atendido · no aceptó") : (x.contacto > 0 && x.contacto <= t ? "Atendido por " + (x.via === "ronda" ? "ronda" : "cuenta") : "Ventana: quedan " + mmss(venc - t));
+      h += `<div class="al ${cls}"><b>${mesaName(x.mesa)} · Mozo ${x.mozo + 1}</b><div>Sugerencia: postre (S/ 12.90) · alerta ${hhmm(x.alerta)}</div><div>${est}</div></div>`; });
+    L.innerHTML = h || '<div class="note">Sin alertas en los últimos 15 minutos.</div>';
+  }
+  // inspector
+  const ins = $("#ins");
+  if (sel < 0) { ins.innerHTML = ""; $("#insMesa").textContent = "clic en una mesa"; drawSpark(null); return; }
+  $("#insMesa").textContent = mesaName(sel);
+  const grp = PS.byMesa[sel].find((q) => t >= q.sentado && t < q.limpio) || PS.byMesa[sel].filter((q) => q.sentado <= t).slice(-1)[0];
+  if (!grp) { ins.innerHTML = "<dt>Estado</dt><dd>Libre</dd>"; drawSpark(null); return; }
+  const st = estado(grp, t);
+  const rows = [["Estado", st ? st.lab : "Ya se retiró"], ["Mozo asignado", "Mozo " + (grp.mozo + 1)], ["Comensales", grp.personas], ["Llegó / se sentó", hhmm(grp.llegada) + " / " + hhmm(grp.sentado)],
+    ["Plato servido", grp.servido > 0 ? hhmm(grp.servido) : "—"], ["Fin real del consumo", grp.fin > 0 ? hhmm(grp.fin) : "—"], ["Alerta SRGP", grp.alerta > 0 ? hhmm(grp.alerta) : (sys === "SRGP" ? "sin alerta" : "—")],
+    ["Contacto del mozo", grp.contacto > 0 && grp.contacto <= t ? hhmm(grp.contacto) + " (" + (grp.via === "alerta" ? "alerta" : grp.via === "ronda" ? "ronda" : "pidió la cuenta") + ")" : "pendiente"],
+    ["Espera post-consumo", grp.contacto > 0 && grp.contacto <= t ? grp.d_contacto.toFixed(1) + " min" : (grp.fin > 0 && t >= grp.fin ? ((t - grp.fin) / 60).toFixed(1) + " min (en curso)" : "—")],
+    ["Consumo real / filtrado", grp.servido > 0 && t >= grp.servido ? Math.round(100 * curva(grp, Math.min(t, grp.fin), "real")) + " % / " + Math.round(100 * curva(grp, Math.min(t, grp.fin), "ekf")) + " %" : "—"],
+    ["Postre", grp.contacto > 0 && grp.contacto <= t ? (grp.acepta ? "aceptó (+S/ 12.90)" : "no aceptó") : "—"], ["Ticket", grp.salida <= t ? "S/ " + grp.ticket.toFixed(2) : "—"]];
+  ins.innerHTML = rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("");
+  drawSpark(grp);
+}
+function drawSpark(x) {
+  const c = $("#spark"), q = c.getContext("2d"), w = c.width, h = c.height; q.clearRect(0, 0, w, h); q.fillStyle = "#0b1120"; q.fillRect(0, 0, w, h);
+  if (!x || !D.curvas[x.id] || x.servido <= 0) { q.fillStyle = "#7383a3"; q.font = "22px Inter, system-ui"; q.textAlign = "center"; q.fillText("Sin curva de consumo", w / 2, h / 2); return; }
+  const cu = D.curvas[x.id]; const nmax = Math.min(cu.real.length, Math.ceil((x.fin - x.servido) / D.paso_curva) + 14);
+  const X = (i) => 16 + (w - 32) * i / (nmax - 1), Y = (v) => h - 14 - (h - 28) * Math.min(v, 1.1) / 1.1;
+  q.strokeStyle = "#24314f"; [0, 0.5, 1].forEach((v) => { q.beginPath(); q.moveTo(16, Y(v)); q.lineTo(w - 16, Y(v)); q.stroke(); });
+  for (let i = 0; i < nmax; i++) if (cu.lec[i] >= 0) { q.fillStyle = "#64748b"; q.beginPath(); q.arc(X(i), Y(cu.lec[i]), 2.4, 0, 7); q.fill(); }
+  const line = (arr, col, wd) => { q.strokeStyle = col; q.lineWidth = wd; q.beginPath(); for (let i = 0; i < nmax; i++) { const px = X(i), py = Y(arr[i]); i ? q.lineTo(px, py) : q.moveTo(px, py); } q.stroke(); };
+  line(cu.real, "#f8fafc", 3); line(cu.ekf, "#3b82f6", 4);
+  const vx = (tt) => X((tt - x.servido) / D.paso_curva);
+  q.lineWidth = 2; q.strokeStyle = "#f59e0b"; q.beginPath(); q.moveTo(vx(x.fin), 8); q.lineTo(vx(x.fin), h - 8); q.stroke();
+  if (x.alerta > 0) { q.strokeStyle = "#22d3ee"; q.beginPath(); q.moveTo(vx(x.alerta), 8); q.lineTo(vx(x.alerta), h - 8); q.stroke(); }
+  if (t >= x.servido && t <= x.servido + (nmax - 1) * D.paso_curva) { q.strokeStyle = "#ffffff55"; q.setLineDash([5, 4]); q.beginPath(); q.moveTo(vx(t), 8); q.lineTo(vx(t), h - 8); q.stroke(); q.setLineDash([]); }
+}
+function counters() {
+  const S = P[sys].S; const occ = S.grupos.filter((x) => x.mesa >= 0 && t >= x.sentado && t < x.salida).length;
+  const cola = S.grupos.filter((x) => x.llegada <= t && (x.se_fue ? x.salida > t : x.sentado > t)).length;
+  const fue = S.grupos.filter((x) => x.se_fue && x.salida <= t).length;
+  const done = S.grupos.filter((x) => !x.se_fue && x.salida > 0 && x.salida <= t);
+  const cont = S.grupos.filter((x) => !x.se_fue && x.contacto > 0 && x.contacto <= t && x.fin > 0);
+  $("#kOcc").textContent = occ + " / " + NM; $("#kQ").textContent = cola + " / " + fue; $("#kDone").textContent = done.length;
+  $("#kSales").textContent = "S/ " + Math.round(done.reduce((a, x) => a + x.ticket, 0)).toLocaleString("es-PE");
+  $("#kConv").textContent = cont.length ? Math.round(100 * cont.filter((x) => x.acepta).length / cont.length) + " %" : "–";
+  $("#kWin").textContent = cont.length ? Math.round(100 * cont.filter((x) => x.d_contacto <= 5).length / cont.length) + " %" : "–";
+}
+function render() { draw(); counters(); panel(); $("#clock").textContent = hhmm(t); $("#scrub").value = Math.round(1000 * t / TMAX); }
+function tick(now) { if (!playing) return; const dt = Math.min(0.1, (now - last) / 1000); last = now; t = Math.min(TMAX, t + dt * +$("#speed").value);
+  if (t >= TMAX) { playing = false; $("#play").textContent = "Reproducir"; } render(); requestAnimationFrame(tick); }
+$("#play").onclick = () => { playing = !playing; $("#play").textContent = playing ? "Pausar" : "Reproducir"; last = performance.now(); if (playing) requestAnimationFrame(tick); };
+$("#back").onclick = () => { t = Math.max(0, t - 60); render(); }; $("#fwd").onclick = () => { t = Math.min(TMAX, t + 60); render(); };
+$("#scrub").oninput = (e) => { t = TMAX * e.target.value / 1000; render(); };
+$("#sysS").onclick = () => { sys = "SRGP"; $("#sysS").classList.add("on"); $("#sysA").classList.remove("on"); render(); };
+$("#sysA").onclick = () => { sys = "Actual"; $("#sysA").classList.add("on"); $("#sysS").classList.remove("on"); render(); };
+$("#optCones").onchange = render; $("#optLabels").onchange = render; $("#selMozo").onchange = render;
+$("#selMozo").innerHTML = '<option value="-1">Todos los mozos</option>' + Array.from({length: D.n_mozos}, (_, w) => `<option value="${w}">Mozo ${w + 1}</option>`).join("");
+cv.addEventListener("click", (e) => { const r = cv.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * H;
+  let best = -1, bd = 60; pos.forEach(([px, py], i) => { const d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; best = i; } }); sel = best; render(); });
+// abre con una mesa interesante seleccionada
+(() => { const S = P.SRGP.S; const x = S.grupos.find((q) => q.alerta > 0 && q.fin < t && q.limpio > t) || S.grupos.find((q) => q.mesa >= 0 && q.sentado < t && q.limpio > t); if (x) sel = x.mesa; })();
+render();
+setInterval(() => { if (!playing) draw(); }, 200);   // pulso de las alertas en pausa
+</script></body></html>
